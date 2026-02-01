@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PyFlush - Write or Lose It</title>
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/style.css') }}"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;700&family=Roboto+Mono&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>PyFlush</h1>
+      </header>
+
+      <main class="writing-area">
+        <textarea
+          id="editor"
+          placeholder="Start typing... Don't stop for more than 5 seconds!"
+        ></textarea>
+
+        <div class="status-bar">
+          <span id="word-count">0 words</span>
+          <span id="timer" class="timer">5.0s</span>
+        </div>
+      </main>
+    </div>
+
+    <div id="game-over-modal" class="modal hidden">
+      <div class="modal-content">
+        <h2>Game Over!</h2>
+        <p>You stopped writing. Your thoughts are lost to the void.</p>
+        <button class="btn" onclick="location.reload()">Try Again</button>
+      </div>
+    </div>
+
+    <div id="success-modal" class="modal hidden">
+      <div class="modal-content">
+        <h2 style="color: var(--success-color)">Success!</h2>
+        <p>You've reached your goal. Thoughts saved securely.</p>
+        <button class="btn" onclick="location.reload()">Write More</button>
+      </div>
+    </div>
+
+    <script>
+      const editor = document.getElementById("editor");
+      const timerDisplay = document.getElementById("timer");
+      const wordCountDisplay = document.getElementById("word-count");
+      const gameOverModal = document.getElementById("game-over-modal");
+      const successModal = document.getElementById("success-modal");
+
+      let stopTimer;
+      let sessionTimer;
+      let timeLeft = 5.0;
+      let sessionTimeElapsed = 0;
+      const SESSION_TARGET = 3 * 60;
+      let isWriting = false;
+      let hasStarted = false;
+
+      function updateTimerDisplay() {
+        timerDisplay.textContent = timeLeft.toFixed(1) + "s";
+        if (timeLeft <= 2.0) {
+          editor.classList.add("blur-effect");
+          editor.style.filter = `blur(${(5 - timeLeft) * 2}px)`;
+        } else {
+          editor.classList.remove("blur-effect");
+          editor.style.filter = "none";
+        }
+      }
+
+      function formatTime(seconds) {
+        const m = Math.floor(seconds / 60);
+        const s = Math.floor(seconds % 60);
+        return `${m}:${s.toString().padStart(2, "0")}`;
+      }
+
+      function gameOver() {
+        clearInterval(stopTimer);
+        clearInterval(sessionTimer);
+        editor.value = "";
+        editor.blur();
+        gameOverModal.classList.remove("hidden");
+      }
+
+      function saveAndWin() {
+        clearInterval(stopTimer);
+        clearInterval(sessionTimer);
+        const content = editor.value;
+
+        fetch("/save_entry", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ content: content }),
+        })
+          .then((response) => response.json())
+          .then((data) => {
+            successModal.classList.remove("hidden");
+          })
+          .catch((error) => {
+            console.error("Error:", error);
+            alert("Failed to save!");
+          });
+      }
+
+      function countWords(str) {
+        return str
+          .trim()
+          .split(/\s+/)
+          .filter(function (n) {
+            return n != "";
+          }).length;
+      }
+
+      editor.addEventListener("input", () => {
+        if (!hasStarted) {
+          hasStarted = true;
+
+          stopTimer = setInterval(() => {
+            timeLeft -= 0.1;
+            updateTimerDisplay();
+
+            if (timeLeft <= 0) {
+              gameOver();
+            }
+          }, 100);
+
+          sessionTimer = setInterval(() => {
+            sessionTimeElapsed += 1;
+            const remaining = SESSION_TARGET - sessionTimeElapsed;
+            const words = countWords(editor.value);
+
+            if (remaining <= 0) {
+              saveAndWin();
+            } else {
+              wordCountDisplay.innerHTML = `${words} words <span style="color: var(--accent-color); margin-left: 10px;">Goal: ${formatTime(remaining)}</span>`;
+            }
+          }, 1000);
+        }
+
+        timeLeft = 5.0;
+        updateTimerDisplay();
+      });
+    </script>
+  </body>
+</html>
